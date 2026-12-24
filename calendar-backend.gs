@@ -144,7 +144,7 @@ function doPost(e) {
 
 /* Bump on every deploy. `ping` reports it, so the app can prove which build is
  * actually live instead of guessing from behaviour. */
-const BACKEND_VERSION = 61;
+const BACKEND_VERSION = 62;
 
 /* A term's timetable is a long list, so the ceiling is high. It is still a
  * ceiling: past this the message is more likely to have been misread than to
@@ -1035,7 +1035,7 @@ function foldHe(text) {
  *  The three lists are each a partial view of the same family, and a name in
  *  any of them is a family member. Deriving rather than demanding all three be
  *  kept in step matters most for TEAMS: the roster rules tell the model to
- *  title an event "אייל - אימון" while the content rules allow only a name
+ *  title an event "[שם] - אימון" while the content rules allow only a name
  *  from the family list before the dash, so a TEAMS name missing from that
  *  list leaves the model holding two instructions it cannot both obey — and
  *  what it drops is the roster. */

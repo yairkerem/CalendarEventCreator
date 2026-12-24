@@ -88,14 +88,15 @@ function wholeNames() { return cfgJson('WHOLE_NAMES', []); }
  * the group. Without this table such a message is unreadable; with it, each
  * row either belongs to someone here or is somebody else's child.
  *
- * Keys are matched longest-first, so a squad can be split off from its age
- * group: "קבוצה א צפון" can belong to one child while plain "קבוצה א" belongs
- * to another, and configuring only the specific key leaves the other squad
- * unmatched — which is what should happen when it is not your child's. */
+ * Keys match a row's group in full, never as a prefix. One age group is often
+ * split into squads — "קבוצה א צפון", "קבוצה א מערב" — training at their own
+ * times, and a child is in one of them or in none. Treating the squad rows as
+ * belonging to the plain age group would write an event for every squad in the
+ * year, week after week, so a squad counts only when it is listed by name. */
 function teams() { return cfgJson('TEAMS', {}); }
 
-/** Group names, longest first: the specific squad is tried before the plain
- *  age group it starts with. */
+/** Group names, longest first — presentation only, since matching is exact.
+ *  A squad reads better listed above the age group it extends. */
 function teamNames() {
   return Object.keys(teams()).sort(function (a, b) { return b.length - a.length; });
 }
@@ -450,11 +451,13 @@ function ROSTER_RULES() {
     '- שורה שהקבוצה שלה אינה ברשימה — דלג עליה ואל תיצור ממנה אירוע כלל.',
     '  הלוז נשלח לכל ההורים במועדון, ורוב השורות בו שייכות לילדים אחרים.',
     '  אל תשאל עליהן ואל תזכיר אותן; פשוט אל תחזיר אותן.',
-    '- כששני שמות מהרשימה מתאימים לאותה שורה, המדויק והארוך יותר גובר:',
-    '  כשגם "קבוצה א" וגם "קבוצה א צפון" ברשימה, שורה של "קבוצה א צפון" שייכת',
-    '  לבעלים של "קבוצה א צפון" בלבד.',
-    '- שורה עם תוספת שאינה ברשימה שייכת לקבוצה הכללית: כשרק "קבוצה א" ברשימה,',
-    '  שורה של "קבוצה א צפון" היא שלו.',
+    '- ההתאמה מלאה ומדויקת: שם הקבוצה בשורה חייב להיות אחד השמות שברשימה,',
+    '  כולו. אל תתאים שורה לשם שהוא רק תחילתה.',
+    '- תוספת לשם הקבוצה יוצרת קבוצה אחרת: "קבוצה א צפון" אינה "קבוצה א".',
+    '  שורה כזאת שייכת למישהו רק אם "קבוצה א צפון" עצמה ברשימה. אם ברשימה יש',
+    '  רק "קבוצה א" — דלג על השורה של "קבוצה א צפון".',
+    '  באותה שכבת גיל יש כמה סגלים שמתאמנים בנפרד, והילד נמצא באחד מהם או',
+    '  באף אחד. שורה של סגל אחר היא של ילדים אחרים, בדיוק כמו שכבה אחרת.',
     '- שם הקבוצה אומר רק למי האירוע. הוא אינו נכנס לכותרת.',
     '  הכותרת היא "[שם בן המשפחה] - [הפעילות]". את שם הפעילות קח מכותרת הלוז',
     '  או מהשורה; כשאין שם אחר — "אימון".',

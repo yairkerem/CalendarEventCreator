@@ -72,11 +72,16 @@ someone in the table, each already titled `איתי - אימון`. **Rows for gr
 in the table are dropped** — they are other people's children. A group you do
 not list is simply never written, so leaving one out is how you opt out of it.
 
-Keys are matched longest first, which is how a squad gets split off from its age
-group. Above, a `קבוצה א צפון` row goes to דנה alone, while plain `קבוצה א` goes
-to איתי. If you list only `קבוצה א`, then a `קבוצה א צפון` row still goes to
-איתי — the extra word is treated as detail, not as a different group. So list
-the specific squad only when your children are genuinely in different ones.
+**A group name must match in full.** An age group is often split into squads
+that train separately — `קבוצה א צפון`, `קבוצה א מערב` — and a child is in one
+of them, or in none. `קבוצה א צפון` is therefore a different group from
+`קבוצה א`, not a variation of it: a row for it is written only if you list that
+exact name. List plain `קבוצה א` alone and the squad rows are skipped, which is
+what you want when your child trains with the age group itself and the squads
+are other children's.
+
+So list exactly the groups your children are in, spelled as the club writes
+them. Both forms can appear together, pointing at different children.
 
 The group name never appears in the title; it only decides whose event it is.
 Anything left on the row — a pitch, a squad number — goes into the note. Roster

@@ -142,7 +142,7 @@ function doPost(e) {
 
 /* Bump on every deploy. `ping` reports it, so the app can prove which build is
  * actually live instead of guessing from behaviour. */
-const BACKEND_VERSION = 59;
+const BACKEND_VERSION = 60;
 
 /* A term's timetable is a long list, so the ceiling is high. It is still a
  * ceiling: past this the message is more likely to have been misread than to
@@ -473,6 +473,9 @@ function ROSTER_RULES() {
     '- שם הקבוצה אומר רק למי האירוע. הוא אינו נכנס לכותרת.',
     '  הכותרת היא "[שם בן המשפחה] - [הפעילות]". את שם הפעילות קח מכותרת הלוז',
     '  או מהפריט; כשאין שם אחר — "אימון".',
+    '- לא כל לוז הוא לוז אימונים. כשכותרת הלוז או הפריט מזכירה פעילות שמופיעה',
+    '  בתבניות השמות שלמעלה — קח את השם מהתבנית, גם אם הפעילות אינה אימון.',
+    '  התבניות גוברות על ברירת המחדל "אימון", ולא להפך.',
     '- מה שנשאר בפריט אחרי היום, הקבוצה והשעה — מזרח, מערב, מספר קבוצה — נכנס',
     '  ל-note, לא לכותרת.',
     '- אותו בן משפחה יכול להופיע בכמה פריטים, גם באותו יום. זה תקין, החזר את כולם.',

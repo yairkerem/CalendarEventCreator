@@ -88,6 +88,18 @@ Anything left on the row — a pitch, a squad number — goes into the note. Ros
 rows carry a start time and no end, so each event comes back needing an end time
 before it can be written.
 
+Not every roster is a training roster. A club runs workshops, talks and parents'
+evenings on the same template, and these come back titled "אימון" unless you say
+otherwise. Name them in `TEMPLATES` and the roster takes the title from there:
+
+```
+- סדנת ערכים / הרצאה: "[שם] - מפגש"
+  זו אינה אימון ולעולם לא תיקרא "אימון".
+```
+
+A template beats the default, so whichever programme name appears in the
+schedule's header decides what the events are called.
+
 Names here should also appear in `PEOPLE`, or the titles they write get no
 colour and no button. `testSetup` flags any that do not.
 

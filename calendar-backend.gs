@@ -144,7 +144,7 @@ function doPost(e) {
 
 /* Bump on every deploy. `ping` reports it, so the app can prove which build is
  * actually live instead of guessing from behaviour. */
-const BACKEND_VERSION = 62;
+const BACKEND_VERSION = 63;
 
 /* A term's timetable is a long list, so the ceiling is high. It is still a
  * ceiling: past this the message is more likely to have been misread than to
@@ -465,21 +465,27 @@ function ROSTER_RULES() {
     '- בלוז, רשימת בני המשפחה שלמעלה אינה משמשת לניחוש. השיוך נקבע אך ורק',
     '  מטבלת הקבוצות: קבוצה שברשימה — השם שלה; קבוצה שאינה ברשימה — אין אירוע.',
     '  לעולם אל תבחר שם של בן משפחה לפי התאמה כללית לשם הקבוצה או לפי הסדר.',
-    '- ההתאמה מלאה ומדויקת: שם הקבוצה בפריט חייב להיות אחד השמות שברשימה,',
-    '  כולו. אל תתאים פריט לשם שהוא רק תחילתו.',
-    '- תוספת לשם הקבוצה יוצרת קבוצה אחרת: "קבוצה א צפון" אינה "קבוצה א".',
-    '  פריט כזה שייך למישהו רק אם "קבוצה א צפון" עצמה ברשימה. אם ברשימה יש',
-    '  רק "קבוצה א" — דלג על הפריט של "קבוצה א צפון".',
-    '  באותה שכבת גיל יש כמה סגלים שמתאמנים בנפרד, והילד נמצא באחד מהם או',
-    '  באף אחד. פריט של סגל אחר הוא של ילדים אחרים, בדיוק כמו שכבה אחרת.',
+    '- שם הקבוצה הוא כל השורה הזאת, מילה במילה. אל תפרק אותו, אל תוריד ממנו',
+    '  מילים, ואל תעביר שום חלק ממנו ל-note או למקום אחר. השווה את השורה',
+    '  השלמה לרשימה: זהה לחלוטין — אירוע; לא זהה — דילוג.',
+    '- הבדל של מילה אחת או אפילו אות אחת הוא קבוצה אחרת, לא אותה קבוצה:',
+    '  "קבוצה ב" אינה "קבוצה א". "קבוצה א צפון" אינה "קבוצה א".',
+    '  אלה קבוצות נפרדות שמתאמנות בנפרד, והילד נמצא באחת מהן או באף אחת.',
+    '  אל תתקן, אל תשלים ואל תחפש את הדומה ביותר. אין התאמה חלקית.',
+    '- מילה שנוספה לשם הקבוצה — צפון, דרום, מזרח, מערב, א, ב, מספר — היא חלק',
+    '  משם הקבוצה ומזהה אותה, גם כשהיא נשמעת כמו מקום או כמו מספר סידורי.',
+    '  "קבוצה א מזרח" היא קבוצה בפני עצמה, ולא "קבוצה א" שמתאמנת במזרח.',
+    '- לפני שאתה מחזיר: ספור כמה פריטים יש בלוז, וכמה מהם שם הקבוצה שלהם מופיע',
+    '  ברשימה מילה במילה. מספר האירועים שאתה מחזיר שווה בדיוק למספר השני.',
+    '  אם יצא לך יותר — התאמת פריט שאינו ברשימה, וצריך להסיר אותו.',
     '- שם הקבוצה אומר רק למי האירוע. הוא אינו נכנס לכותרת.',
     '  הכותרת היא "[שם בן המשפחה] - [הפעילות]". את שם הפעילות קח מכותרת הלוז',
     '  או מהפריט; כשאין שם אחר — "אימון".',
     '- לא כל לוז הוא לוז אימונים. כשכותרת הלוז או הפריט מזכירה פעילות שמופיעה',
     '  בתבניות השמות שלמעלה — קח את השם מהתבנית, גם אם הפעילות אינה אימון.',
     '  התבניות גוברות על ברירת המחדל "אימון", ולא להפך.',
-    '- מה שנשאר בפריט אחרי היום, הקבוצה והשעה — מזרח, מערב, מספר קבוצה — נכנס',
-    '  ל-note, לא לכותרת.',
+    '- שורה רביעית בפריט, מעבר ליום, לשם הקבוצה ולשעה — הערה, שם מגרש — נכנסת',
+    '  ל-note. זה חל רק על שורה נוספת שלמה, לעולם לא על מילה משם הקבוצה.',
     '- אותו בן משפחה יכול להופיע בכמה פריטים, גם באותו יום. זה תקין, החזר את כולם.',
     '- לפריט בלוז יש שעת התחלה בלבד. השאר end ריק וסמן needsEnd=true.'
   ];
@@ -2317,20 +2323,27 @@ function testSetup() {
   )));
 
   /* A club roster, built from this deployment's own groups and laid out the
-     way clubs actually send one: three lines an entry, blank line between.
-     Three entries go in and exactly ONE event should come out — the squad
-     variant and the unknown group both belong to other people's children.
-     More than one means the roster rules are not being applied; the usual
-     cause is a group name the message spells differently. */
+     way clubs actually send one: three lines an entry, blank line between,
+     a date range in the header and a trailing space on each line.
+
+     Four entries, and exactly ONE event should come out. The three that must
+     be skipped are the ones that actually failed in the field: a group with a
+     direction appended reads like the same group at another pitch, and the
+     model happily stripped the direction into the note and claimed the row.
+     An unrelated group is the easy case and is here only as a control.
+
+     More than one event means the rules are not holding. Fewer means the
+     group name in TEAMS is not spelled the way a message spells it. */
   if (teamNames().length) {
     const group = teamNames()[teamNames().length - 1];   // the plainest one
     Logger.log('roster test — expect exactly 1 event, titled "' +
-               groups[group] + ' - ...", on the coming Sunday:');
+               groups[group] + ' - ...", Sunday, 15:15, needsEnd=true:');
     Logger.log(JSON.stringify(parseText(
-      'לוז אימונים\n\n' +
-      'יום ראשון\n' + group + '\n15.15\n\n' +
-      'יום שלישי\n' + group + ' סגל ב\n16.45\n\n' +
-      'יום חמישי\nקבוצה אחרת\n17.00'
+      'לוז לתאריכים הקרובים\n\n' +
+      'יום ראשון \n' + group + ' \n15.15\n\n' +
+      'יום ראשון \n' + group + ' מזרח \n16.45\n\n' +
+      'יום שלישי \n' + group + ' מערב \n15.30\n\n' +
+      'יום חמישי \nקבוצה אחרת \n17.00'
     )));
   }
 }

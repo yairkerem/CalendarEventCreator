@@ -144,7 +144,7 @@ function doPost(e) {
 
 /* Bump on every deploy. `ping` reports it, so the app can prove which build is
  * actually live instead of guessing from behaviour. */
-const BACKEND_VERSION = 63;
+const BACKEND_VERSION = 64;
 
 /* A term's timetable is a long list, so the ceiling is high. It is still a
  * ceiling: past this the message is more likely to have been misread than to
@@ -250,7 +250,12 @@ const EVENT_FIELDS = Object.assign({}, BASE_FIELDS, {
   repeat:     { type: 'string', enum: ['none', 'weekly'],
                 description: 'weekly כאשר ההודעה אומרת שהאירוע חוזר כל שבוע. ברירת המחדל none' },
   repeatUntil:{ type: 'string',
-                description: 'yyyy-MM-dd — היום האחרון של הסדרה, רק כשנאמר עד מתי. ריק אחרת' }
+                description: 'yyyy-MM-dd — היום האחרון של הסדרה, רק כשנאמר עד מתי. ריק אחרת' },
+  /* Reported, never matched by the model: four attempts at wording could not
+     stop it reading "<group> מזרח" as the plain group with a detail attached.
+     It transcribes the line; the code decides whose it is. */
+  group:      { type: 'string',
+                description: 'בלוז של מועדון: שורת שם הקבוצה של הפריט הזה, בדיוק כפי שהיא כתובה בהודעה, עם כל מילה נוספת שבה. אל תקצר ואל תשמיט. ריק כשההודעה אינה לוז' }
 });
 
 /**
@@ -435,19 +440,21 @@ function TIME_RULES() {
 }
 
 /* A club roster is a different shape of message from everything else the app
- * reads: many rows, each a day, a group and a time, and most of them somebody
- * else's child. Returns nothing at all when TEAMS is unset — with no table to
- * match against there is no way to tell which row is yours, and inventing the
- * rules without one would turn a roster into a dozen unwanted events. */
+ * reads: many entries, each a day, a group and a time, and most of them
+ * somebody else's child.
+ *
+ * These rules ask only for transcription. Deciding which entry belongs to
+ * whom was asked of the model across four versions and it would not hold —
+ * "<group> מזרח" kept being read as the plain group with a detail attached —
+ * so applyTeams does it in code and the model is no longer told the table or
+ * asked to skip anything. Still gated on TEAMS: with no table there is
+ * nothing to filter with, and a roster is better left to the ordinary rules
+ * than cut up by a half-configured one. */
 function ROSTER_RULES() {
-  const map = teams();
-  const names = teamNames();
-  if (!names.length) return [];
+  if (!teamNames().length) return [];
 
   return [
     'לוז קבוצות:',
-    '- כל קבוצה שייכת לבן משפחה: ' +
-      names.map(function (g) { return '"' + g + '" = ' + map[g]; }).join(', ') + '.',
     '- לוז של מועדון הוא הודעה שחוזרת בה אותה שלישייה: יום, שם קבוצה ושעה.',
     '  השלישייה הזאת היא פריט אחד, והיא כמעט תמיד פרושה על שלוש שורות נפרדות,',
     '  לרוב עם שורה ריקה בין פריט לפריט. גם כשהכול בשורה אחת זה אותו דבר.',
@@ -457,38 +464,68 @@ function ROSTER_RULES() {
     '    יום ראשון',
     '    קבוצה א צפון',
     '    15.15',
-    '- החזר אירוע אחד לכל פריט שהקבוצה שלו נמצאת ברשימה למעלה.',
-    '- פריט שהקבוצה שלו אינה ברשימה — דלג עליו ואל תיצור ממנו אירוע כלל.',
-    '  הלוז נשלח לכל ההורים במועדון, ורוב הפריטים בו שייכים לילדים אחרים.',
-    '  אל תשאל עליהם ואל תזכיר אותם; פשוט אל תחזיר אותם.',
-    '  לוז עם חמישה פריטים שרק שניים מהם ברשימה מחזיר שני אירועים, לא חמישה.',
-    '- בלוז, רשימת בני המשפחה שלמעלה אינה משמשת לניחוש. השיוך נקבע אך ורק',
-    '  מטבלת הקבוצות: קבוצה שברשימה — השם שלה; קבוצה שאינה ברשימה — אין אירוע.',
-    '  לעולם אל תבחר שם של בן משפחה לפי התאמה כללית לשם הקבוצה או לפי הסדר.',
-    '- שם הקבוצה הוא כל השורה הזאת, מילה במילה. אל תפרק אותו, אל תוריד ממנו',
-    '  מילים, ואל תעביר שום חלק ממנו ל-note או למקום אחר. השווה את השורה',
-    '  השלמה לרשימה: זהה לחלוטין — אירוע; לא זהה — דילוג.',
-    '- הבדל של מילה אחת או אפילו אות אחת הוא קבוצה אחרת, לא אותה קבוצה:',
-    '  "קבוצה ב" אינה "קבוצה א". "קבוצה א צפון" אינה "קבוצה א".',
-    '  אלה קבוצות נפרדות שמתאמנות בנפרד, והילד נמצא באחת מהן או באף אחת.',
-    '  אל תתקן, אל תשלים ואל תחפש את הדומה ביותר. אין התאמה חלקית.',
-    '- מילה שנוספה לשם הקבוצה — צפון, דרום, מזרח, מערב, א, ב, מספר — היא חלק',
-    '  משם הקבוצה ומזהה אותה, גם כשהיא נשמעת כמו מקום או כמו מספר סידורי.',
-    '  "קבוצה א מזרח" היא קבוצה בפני עצמה, ולא "קבוצה א" שמתאמנת במזרח.',
-    '- לפני שאתה מחזיר: ספור כמה פריטים יש בלוז, וכמה מהם שם הקבוצה שלהם מופיע',
-    '  ברשימה מילה במילה. מספר האירועים שאתה מחזיר שווה בדיוק למספר השני.',
-    '  אם יצא לך יותר — התאמת פריט שאינו ברשימה, וצריך להסיר אותו.',
-    '- שם הקבוצה אומר רק למי האירוע. הוא אינו נכנס לכותרת.',
-    '  הכותרת היא "[שם בן המשפחה] - [הפעילות]". את שם הפעילות קח מכותרת הלוז',
-    '  או מהפריט; כשאין שם אחר — "אימון".',
+    '- החזר אירוע אחד לכל פריט בלוז, בלי יוצא מן הכלל. אל תדלג על אף פריט,',
+    '  גם אם נראה לך שהוא אינו שייך למשפחה הזאת. הסינון נעשה אחריך, בקוד.',
+    '- בכל אירוע כזה מלא את השדה group בשורת שם הקבוצה, בדיוק כפי שהיא כתובה',
+    '  בהודעה: כל המילים, באותו סדר, בלי לתקן ובלי להשמיט. "קבוצה א מזרח"',
+    '  נשאר "קבוצה א מזרח" ולא הופך ל"קבוצה א". זה השדה שעליו נעשה הסינון,',
+    '  ומילה חסרה בו תיצור אירוע לילד של מישהו אחר.',
+    '- אל תכניס את שם הקבוצה לכותרת ואל תשים חלק ממנו ב-note או ב-location.',
+    '  הוא שייך ל-group בלבד.',
+    '- אל תשים שם של בן משפחה בכותרת של פריט לוז. הכותרת היא שם הפעילות בלבד:',
+    '  קח אותו מכותרת הלוז או מהפריט, וכשאין שם אחר — "אימון". הקוד יוסיף את',
+    '  השם הנכון לפי טבלת הקבוצות.',
     '- לא כל לוז הוא לוז אימונים. כשכותרת הלוז או הפריט מזכירה פעילות שמופיעה',
     '  בתבניות השמות שלמעלה — קח את השם מהתבנית, גם אם הפעילות אינה אימון.',
     '  התבניות גוברות על ברירת המחדל "אימון", ולא להפך.',
     '- שורה רביעית בפריט, מעבר ליום, לשם הקבוצה ולשעה — הערה, שם מגרש — נכנסת',
     '  ל-note. זה חל רק על שורה נוספת שלמה, לעולם לא על מילה משם הקבוצה.',
-    '- אותו בן משפחה יכול להופיע בכמה פריטים, גם באותו יום. זה תקין, החזר את כולם.',
     '- לפריט בלוז יש שעת התחלה בלבד. השאר end ריק וסמן needsEnd=true.'
   ];
+}
+
+/* Whose roster entry is this — decided here, not by the model.
+ *
+ * Four rounds of prompt wording could not stop the model claiming entries it
+ * had been told to skip: it read "<group> מזרח" as the plain group training
+ * somewhere else, and once matched "<group> א" to "<group> ב". A roster of
+ * five entries came back as five events, every one plausible, two of them
+ * other people's children. Comparing two strings is not a judgement call, so
+ * it stopped being one: the model transcribes the group line, this decides.
+ *
+ * Only ever removes events, and only when TEAMS is set and the model actually
+ * reported a group — anything that is not a roster passes through untouched.
+ */
+function applyTeams(list) {
+  const map = teams();
+  const empty = { kept: list, dropped: 0 };
+  if (!Object.keys(map).length) return empty;
+  if (!list.some(function (e) { return e.group; })) return empty;
+
+  const owner = {};
+  Object.keys(map).forEach(function (g) { owner[groupKey(g)] = map[g]; });
+
+  const kept = [];
+  let dropped = 0;
+  list.forEach(function (ev) {
+    const line = ev.group;
+    delete ev.group;                      // never travels to the app
+    if (!line) { kept.push(ev); return; } // not a roster entry
+    const name = owner[groupKey(line)];
+    if (!name) { dropped++; return; }     // somebody else's child
+    /* The model picks the owner too, and picked wrong often enough to matter.
+       Whatever it wrote, the table decides. */
+    ev.title = name + ' - ' + (withoutTag(ev.title) || 'אימון');
+    kept.push(ev);
+  });
+  return { kept: kept, dropped: dropped };
+}
+
+/* Group names are compared folded: a phone paste carries invisible bidi marks,
+ * a club writes one space or three, and a final letter may or may not be the
+ * final form. None of that makes it a different group. */
+function groupKey(text) {
+  return foldHe(text).replace(/[\s\u00a0]+/g, ' ').trim().toLowerCase();
 }
 
 function CONTENT_RULES() {
@@ -738,9 +775,18 @@ function parseText(text, file, history) {
      rightly carries no date and no time for any of them — and dropping those
      would lose the whole message. */
   const creating = !out.intent || out.intent === 'create';
-  const usable = (creating && parsed.length > 1)
-    ? parsed.filter(function (e) { return e.date && e.start; })
-    : parsed;
+
+  /* A club roster is split by the TEAMS table here, in code, before anything
+     else looks at the list. */
+  const roster = applyTeams(parsed);
+  if (!roster.kept.length && roster.dropped) {
+    return { ok: false, error: 'אף אחת מהקבוצות בלוז אינה ברשימת הקבוצות שלך. ' +
+                               'בדקו את TEAMS, ושהשמות כתובים כמו בהודעה.' };
+  }
+
+  const usable = (creating && roster.kept.length > 1)
+    ? roster.kept.filter(function (e) { return e.date && e.start; })
+    : roster.kept;
   const events = usable.slice(0, MAX_EVENTS);
 
   /* Deletion is settled before anything below, and the order is the point.
@@ -1366,6 +1412,9 @@ function toEvent(raw, who) {
        just as confirmed as a good one. */
     repeatUntil: isDate(raw.repeatUntil) ? raw.repeatUntil : ''
   };
+
+  /* Only on roster entries, and only as far as applyTeams, which removes it. */
+  if (raw.group) ev.group = String(raw.group).trim();
 
   ev.title    = keepWhole(ev.title);
   ev.location = snapVenue(keepWhole(ev.location));

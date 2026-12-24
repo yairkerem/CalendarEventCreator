@@ -130,7 +130,9 @@ function doPost(e) {
         ok: true,
         calendar: calendar().getName(),
         version: BACKEND_VERSION,
-        people: people(),
+        /* Derived, not the raw property: a child named only in TEAMS or only
+           in PERSON_COLOR still gets a button. */
+        people: knownPeople(),
         colors: personColor()
       });
       default:       return json({ ok: false, error: 'unknown action' });
@@ -142,7 +144,7 @@ function doPost(e) {
 
 /* Bump on every deploy. `ping` reports it, so the app can prove which build is
  * actually live instead of guessing from behaviour. */
-const BACKEND_VERSION = 60;
+const BACKEND_VERSION = 61;
 
 /* A term's timetable is a long list, so the ceiling is high. It is still a
  * ceiling: past this the message is more likely to have been misread than to
@@ -506,8 +508,8 @@ function CONTENT_RULES() {
     /* Each of these is a hint about one family, and a deployment that has not
        been told about that family must not be handed an empty list to reason
        about — "the known venues are ." is worse than saying nothing. */
-    ...(people().length
-        ? ['- בני המשפחה, כשהם מוזכרים: ' + people().join(', ')] : []),
+    ...(knownPeople().length
+        ? ['- בני המשפחה, כשהם מוזכרים: ' + knownPeople().join(', ')] : []),
     ...(wholeNames().length ? [
       '- השמות האלה נכתבים במלואם, והאות הראשונה היא חלק מהשם: ' +
         wholeNames().join(', ') + '.',
@@ -1027,7 +1029,16 @@ function foldHe(text) {
     .trim();
 }
 
-/** Every name this board knows: the buttons' list, plus anyone with a colour. */
+/** Every name this board knows: the buttons' list, anyone with a colour, and
+ *  anyone a group in TEAMS belongs to.
+ *
+ *  The three lists are each a partial view of the same family, and a name in
+ *  any of them is a family member. Deriving rather than demanding all three be
+ *  kept in step matters most for TEAMS: the roster rules tell the model to
+ *  title an event "אייל - אימון" while the content rules allow only a name
+ *  from the family list before the dash, so a TEAMS name missing from that
+ *  list leaves the model holding two instructions it cannot both obey — and
+ *  what it drops is the roster. */
 function knownPeople() {
   const seen = {};
   const list = [];
@@ -1040,6 +1051,8 @@ function knownPeople() {
   people().forEach(add);
   const colors = personColor();
   for (const name in colors) add(name);
+  const groups = teams();
+  for (const group in groups) add(groups[group]);
   return list;
 }
 
@@ -2270,27 +2283,21 @@ function testSetup() {
     : '(none — club rosters will not be split by child)'));
   Logger.log('TEMPLATES: ' + (templates() ? 'set' : '(none)'));
 
-  /* Names configured for a colour but never offered as a button get no chip to
-     write them into a title, so the colour would never be applied. */
-  const orphans = Object.keys(colors).filter(function (n) {
-    return people().indexOf(n) === -1;
-  });
-  if (orphans.length) Logger.log('note: coloured but not in PEOPLE — ' + orphans.join(', '));
+  /* What the model and the app are actually given. PEOPLE on its own has been
+     read as the whole family more than once; it is one of three sources. */
+  Logger.log('names in use: ' + (knownPeople().length
+    ? knownPeople().join(', ') : '(none — no name will ever be put in a title)'));
 
-  /* A group pointing at a name nobody recognises writes a title the colour
-     rules and the name chips both ignore — silently, and only on roster days. */
-  const strangers = teamNames().filter(function (g) {
-    return people().indexOf(groups[g]) === -1;
-  });
-  if (strangers.length) {
-    Logger.log('note: TEAMS points at names not in PEOPLE — ' +
-      strangers.map(function (g) { return g + '=' + groups[g]; }).join(', '));
+  const extra = knownPeople().filter(function (n) { return people().indexOf(n) === -1; });
+  if (extra.length) {
+    Logger.log('note: taken from PERSON_COLOR/TEAMS, not listed in PEOPLE — ' +
+      extra.join(', ') + '. They work; adding them to PEOPLE makes it explicit.');
   }
   // all of these should come back as events with a title — never as a question
   /* v36 smoke-tested name recognition and venue snapping with one hardcoded
      sentence about one family. Built from this deployment's own configuration
      it tests the same two things, for whoever is actually running it. */
-  const who = people()[0] || '';
+  const who = knownPeople()[0] || '';
   const where = venues()[0] || '';
   if (who || where) {
     Logger.log(JSON.stringify(parseText(
@@ -2308,4 +2315,22 @@ function testSetup() {
     'מהשבוע הבא יש אימונים קבועים כל שבוע: ראשון ושלישי 17:00-18:30, ' +
     'וחמישי 16:00-17:30, עד סוף העונה'
   )));
+
+  /* A club roster, built from this deployment's own groups and laid out the
+     way clubs actually send one: three lines an entry, blank line between.
+     Three entries go in and exactly ONE event should come out — the squad
+     variant and the unknown group both belong to other people's children.
+     More than one means the roster rules are not being applied; the usual
+     cause is a group name the message spells differently. */
+  if (teamNames().length) {
+    const group = teamNames()[teamNames().length - 1];   // the plainest one
+    Logger.log('roster test — expect exactly 1 event, titled "' +
+               groups[group] + ' - ...", on the coming Sunday:');
+    Logger.log(JSON.stringify(parseText(
+      'לוז אימונים\n\n' +
+      'יום ראשון\n' + group + '\n15.15\n\n' +
+      'יום שלישי\n' + group + ' סגל ב\n16.45\n\n' +
+      'יום חמישי\nקבוצה אחרת\n17.00'
+    )));
+  }
 }

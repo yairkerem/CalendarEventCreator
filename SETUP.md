@@ -100,8 +100,15 @@ otherwise. Name them in `TEMPLATES` and the roster takes the title from there:
 A template beats the default, so whichever programme name appears in the
 schedule's header decides what the events are called.
 
-Names here should also appear in `PEOPLE`, or the titles they write get no
-colour and no button. `testSetup` flags any that do not.
+A name used here counts as a family member even if `PEOPLE` does not list it —
+`PEOPLE`, `PERSON_COLOR` and `TEAMS` are three partial views of one family, and
+the app takes the union. Listing a child in `PEOPLE` as well is clearer, but
+nothing breaks if you don't. `testSetup` prints the combined list as
+`names in use`, which is what the model is actually given.
+
+`testSetup` also runs a roster through, built from your own groups: three
+entries in, exactly one event out. If it returns more, the group names in
+`TEAMS` are spelled differently from the way the club writes them.
 
 ## 3. Check it before deploying
 
@@ -169,7 +176,7 @@ which half is behind.
 | `הסיסמה המשותפת שגויה` | `SHARED_SECRET` does not match what the app has |
 | `תשובה לא תקינה מהשרת` | the URL points at something that is not this script |
 | Events land in the wrong calendar | `CALENDAR_ID` — check it in `testSetup`'s output |
-| Names appear with no colour | the name is in `PERSON_COLOR` but not in `PEOPLE`, so no button ever writes it into a title. `testSetup` flags this |
+| Names appear with no colour | the title is not being written as `שם - ...`, so there is no name to match a colour against. Check `testSetup`'s `names in use` line |
 | A roster comes back as one event, or as a question | `TEAMS` is unset, so there is no table saying which group is whose. `testSetup` reports it |
 | A roster row is missing | its group is not in `TEAMS`, spelled as the club writes it. Check `testSetup`'s `TEAMS` line against the message |
-| A roster event has nobody's colour | the group points at a name that is not in `PEOPLE`. `testSetup` flags this too |
+| A roster comes back as every entry, with names that look guessed | the roster rules were dropped. Run `testSetup`: its roster test should return exactly one event. Check `TEAMS` is read, and that the group spellings match the message |

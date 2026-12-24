@@ -41,6 +41,7 @@ family's shorthand no better than a stranger would. All are JSON except
 | `PERSON_COLOR` | `{"דנה":"YELLOW","איתי":"PALE_RED"}` — one colour each, so the shared board is readable at a glance. **Easier set from the app**: settings → צבע לכל שם, which writes this property for you |
 | `VENUES` | `["מגרש הדשא","אולם הספורט"]` — the real names of places, so a photographed schedule is matched to them rather than transcribed letter by letter |
 | `WHOLE_NAMES` | `["בלפור"]` — names whose first letter is part of the name. Hebrew opens words with letters that are also words, so "אימון בבלפור" comes back naming "לפור"; listing the name keeps it whole wherever it lands. Use this rather than `VENUES` when the name is not always a place — the same word can be a coach — since this list only protects the spelling, and the message still decides whether it is the title or the location |
+| `TEAMS` | `{"קבוצה א":"איתי","קבוצה ב":"דנה"}` — which age group or squad belongs to whom. See below |
 | `TEMPLATES` | free text; `{VENUES}` is replaced by the list above |
 
 Colour names come from `CalendarApp.EventColor`: `PALE_BLUE` (Lavender),
@@ -55,6 +56,35 @@ A `TEMPLATES` value looks like this:
   מגרשים אפשריים: {VENUES}
 - תור רפואי: "[שם] - [סוג תור]"
 ```
+
+### `TEAMS` — reading a club roster
+
+A club sends one schedule to every parent, and it names age groups, never
+children. Without `TEAMS` such a message is unreadable: there is no way to tell
+which of a dozen rows is yours.
+
+```json
+{"קבוצה א": "איתי", "קבוצה א צפון": "דנה", "קבוצה ב": "נועה"}
+```
+
+Paste the roster into the app and it returns one event per row that belongs to
+someone in the table, each already titled `איתי - אימון`. **Rows for groups not
+in the table are dropped** — they are other people's children. A group you do
+not list is simply never written, so leaving one out is how you opt out of it.
+
+Keys are matched longest first, which is how a squad gets split off from its age
+group. Above, a `קבוצה א צפון` row goes to דנה alone, while plain `קבוצה א` goes
+to איתי. If you list only `קבוצה א`, then a `קבוצה א צפון` row still goes to
+איתי — the extra word is treated as detail, not as a different group. So list
+the specific squad only when your children are genuinely in different ones.
+
+The group name never appears in the title; it only decides whose event it is.
+Anything left on the row — a pitch, a squad number — goes into the note. Roster
+rows carry a start time and no end, so each event comes back needing an end time
+before it can be written.
+
+Names here should also appear in `PEOPLE`, or the titles they write get no
+colour and no button. `testSetup` flags any that do not.
 
 ## 3. Check it before deploying
 
@@ -123,3 +153,6 @@ which half is behind.
 | `תשובה לא תקינה מהשרת` | the URL points at something that is not this script |
 | Events land in the wrong calendar | `CALENDAR_ID` — check it in `testSetup`'s output |
 | Names appear with no colour | the name is in `PERSON_COLOR` but not in `PEOPLE`, so no button ever writes it into a title. `testSetup` flags this |
+| A roster comes back as one event, or as a question | `TEAMS` is unset, so there is no table saying which group is whose. `testSetup` reports it |
+| A roster row is missing | its group is not in `TEAMS`, spelled as the club writes it. Check `testSetup`'s `TEAMS` line against the message |
+| A roster event has nobody's colour | the group points at a name that is not in `PEOPLE`. `testSetup` flags this too |

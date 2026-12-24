@@ -35,6 +35,7 @@ const HE_DAYS = ['יום ראשון','יום שני','יום שלישי','יום
  *   PERSON_COLOR  {"דנה":"YELLOW","איתי":"PALE_RED"}
  *   VENUES        ["מגרש הדשא","אולם הספורט"]
  *   WHOLE_NAMES   ["בלפור"] — names whose first letter is part of the name
+ *   TEAMS         {"קבוצה א":"איתי","קבוצה ב":"דנה"} — age group -> whose it is
  *   TEMPLATES     free text; {VENUES} is replaced by the list above
  */
 function cfgJson(name, fallback) {
@@ -81,6 +82,24 @@ function venues() { return cfgJson('VENUES', []); }
  * where the name goes is still read from the message. */
 function wholeNames() { return cfgJson('WHOLE_NAMES', []); }
 
+/* Age groups and squads, each mapped to the family member who is in it —
+ * {"קבוצה א":"איתי"}. A club roster names groups, never children: it is one
+ * message sent to every parent, and the row that matters is identified only by
+ * the group. Without this table such a message is unreadable; with it, each
+ * row either belongs to someone here or is somebody else's child.
+ *
+ * Keys are matched longest-first, so a squad can be split off from its age
+ * group: "קבוצה א צפון" can belong to one child while plain "קבוצה א" belongs
+ * to another, and configuring only the specific key leaves the other squad
+ * unmatched — which is what should happen when it is not your child's. */
+function teams() { return cfgJson('TEAMS', {}); }
+
+/** Group names, longest first: the specific squad is tried before the plain
+ *  age group it starts with. */
+function teamNames() {
+  return Object.keys(teams()).sort(function (a, b) { return b.length - a.length; });
+}
+
 /** Title patterns for the events this family actually has. {VENUES} is
  *  replaced by the venue list, so the two stay in step. */
 function templates() {
@@ -122,7 +141,7 @@ function doPost(e) {
 
 /* Bump on every deploy. `ping` reports it, so the app can prove which build is
  * actually live instead of guessing from behaviour. */
-const BACKEND_VERSION = 57;
+const BACKEND_VERSION = 58;
 
 /* A term's timetable is a long list, so the ceiling is high. It is still a
  * ceiling: past this the message is more likely to have been misread than to
@@ -332,6 +351,10 @@ function DATE_RULES() {
     '  במקרה הזה בלבד מלא גם bareWeekday בשם היום.',
     '  אם נאמר תאריך מפורש, או "מחר", או "היום" — השאר את bareWeekday ריק.',
     '- "מחר" = היום הבא.',
+    '- טווח תאריכים בראש ההודעה — "לתאריכים 27.12 עד 1.1.27", "לשבוע 5-11.1" —',
+    '  הוא חלון, בדיוק כמו "השבוע הבא": כל שם יום שמופיע אחריו נלקח מתוך הטווח',
+    '  הזה, גם אם הוא נופל מחר, והשאר את bareWeekday ריק. אל תחזיר תאריך שנמצא',
+    '  מחוץ לטווח, ואל תוסיף עליו שבוע. טווח כזה גובר על "המופע הקרוב הבא".',
     '- רשימת ימים באותה הודעה שייכת לשבוע אחד, לא לימים מפוזרים על פני חודש.',
     '- שמות ימים מקוצרים או עם שגיאת כתיב ("יום חמיש", "יום ג") — פרש לפי',
     '  הכוונה הברורה, אל תשאל עליהם.',
@@ -394,6 +417,10 @@ function TIME_RULES() {
     '  "בלילה", "בבוקר", "לפנות בוקר", PM/AM. "5 בבוקר" = 05:00, "8 בערב" = 20:00,',
     '  "3 אחה"צ" = 15:00, "7 בבוקר" = 07:00.',
     '- שעה שנכתבה כבר בשעון 24 ("15:00", "16:30") נשארת כפי שהיא.',
+    '- נקודה משמשת גם היא כמפריד שעה: "15.15" = 15:15, "16.45" = 16:45.',
+    '  אבל צירוף של יום וחודש נשאר תאריך: "27.12", "1.1.27" הם תאריכים ולא שעות.',
+    '  ההקשר מכריע: בשורה שכבר יש בה שם יום, המספר הזה הוא השעה; בכותרת של',
+    '  טווח תאריכים הוא תאריך. מספר שאינו שעה תקינה (27.12) אינו שעה.',
     '- טווח ("16:30 - 18:00") הוא שעת התחלה ושעת סיום של אותו אירוע.',
     '- בטווח, ציון חלק היום שנאמר בצד אחד חל גם על הצד השני:',
     '  "4:45 אחר הצהריים עד 6:00" = 16:45 עד 18:00, ולא עד 06:00.',
@@ -401,6 +428,40 @@ function TIME_RULES() {
     '- שעת סיום שיוצאת מוקדמת משעת ההתחלה באותו טווח היא סימן שהפירוש שגוי.',
     '  קרא את הסיום באותו חלק יום כמו ההתחלה, אלא אם נאמר במפורש שהאירוע',
     '  נמשך אל תוך הלילה.'
+  ];
+}
+
+/* A club roster is a different shape of message from everything else the app
+ * reads: many rows, each a day, a group and a time, and most of them somebody
+ * else's child. Returns nothing at all when TEAMS is unset — with no table to
+ * match against there is no way to tell which row is yours, and inventing the
+ * rules without one would turn a roster into a dozen unwanted events. */
+function ROSTER_RULES() {
+  const map = teams();
+  const names = teamNames();
+  if (!names.length) return [];
+
+  return [
+    'לוז קבוצות:',
+    '- כל קבוצה שייכת לבן משפחה: ' +
+      names.map(function (g) { return '"' + g + '" = ' + map[g]; }).join(', ') + '.',
+    '- הודעה שבנויה משורות, ובכל שורה יום, שם קבוצה ושעה, היא לוז של מועדון.',
+    '  החזר אירוע אחד לכל שורה שהקבוצה שלה נמצאת ברשימה למעלה.',
+    '- שורה שהקבוצה שלה אינה ברשימה — דלג עליה ואל תיצור ממנה אירוע כלל.',
+    '  הלוז נשלח לכל ההורים במועדון, ורוב השורות בו שייכות לילדים אחרים.',
+    '  אל תשאל עליהן ואל תזכיר אותן; פשוט אל תחזיר אותן.',
+    '- כששני שמות מהרשימה מתאימים לאותה שורה, המדויק והארוך יותר גובר:',
+    '  כשגם "קבוצה א" וגם "קבוצה א צפון" ברשימה, שורה של "קבוצה א צפון" שייכת',
+    '  לבעלים של "קבוצה א צפון" בלבד.',
+    '- שורה עם תוספת שאינה ברשימה שייכת לקבוצה הכללית: כשרק "קבוצה א" ברשימה,',
+    '  שורה של "קבוצה א צפון" היא שלו.',
+    '- שם הקבוצה אומר רק למי האירוע. הוא אינו נכנס לכותרת.',
+    '  הכותרת היא "[שם בן המשפחה] - [הפעילות]". את שם הפעילות קח מכותרת הלוז',
+    '  או מהשורה; כשאין שם אחר — "אימון".',
+    '- מה שנשאר בשורה אחרי היום, הקבוצה והשעה — מזרח, מערב, מספר קבוצה — נכנס',
+    '  ל-note, לא לכותרת.',
+    '- אותו בן משפחה יכול להופיע בכמה שורות, גם באותו יום. זה תקין, החזר את כולן.',
+    '- לשורה בלוז יש שעת התחלה בלבד. השאר end ריק וסמן needsEnd=true.'
   ];
 }
 
@@ -549,6 +610,7 @@ function parseText(text, file, history) {
     ...TIME_RULES(),
     '',
     ...CONTENT_RULES(),
+    ...(ROSTER_RULES().length ? [''].concat(ROSTER_RULES()) : []),
     '',
     'אם צורף קובץ — תמונה או מסמך סרוק — קרא ממנו את הטקסט (צילום מסך של הודעה,',
     'לוח אימונים, טופס, פתק או סריקה) והתייחס אליו כאילו הוקלד. אם יש בו כמה',
@@ -2184,6 +2246,10 @@ function testSetup() {
   Logger.log('VENUES: ' + (venues().length ? venues().join(' / ') : '(none)'));
   Logger.log('WHOLE_NAMES: ' +
              (wholeNames().length ? wholeNames().join(' / ') : '(none)'));
+  const groups = teams();
+  Logger.log('TEAMS: ' + (teamNames().length
+    ? teamNames().map(function (g) { return g + '=' + groups[g]; }).join(', ')
+    : '(none — club rosters will not be split by child)'));
   Logger.log('TEMPLATES: ' + (templates() ? 'set' : '(none)'));
 
   /* Names configured for a colour but never offered as a button get no chip to
@@ -2192,6 +2258,16 @@ function testSetup() {
     return people().indexOf(n) === -1;
   });
   if (orphans.length) Logger.log('note: coloured but not in PEOPLE — ' + orphans.join(', '));
+
+  /* A group pointing at a name nobody recognises writes a title the colour
+     rules and the name chips both ignore — silently, and only on roster days. */
+  const strangers = teamNames().filter(function (g) {
+    return people().indexOf(groups[g]) === -1;
+  });
+  if (strangers.length) {
+    Logger.log('note: TEAMS points at names not in PEOPLE — ' +
+      strangers.map(function (g) { return g + '=' + groups[g]; }).join(', '));
+  }
   // all of these should come back as events with a title — never as a question
   /* v36 smoke-tested name recognition and venue snapping with one hardcoded
      sentence about one family. Built from this deployment's own configuration

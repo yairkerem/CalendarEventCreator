@@ -42,6 +42,7 @@ family's shorthand no better than a stranger would. All are JSON except
 | `VENUES` | `["מגרש הדשא","אולם הספורט"]` — the real names of places, so a photographed schedule is matched to them rather than transcribed letter by letter |
 | `WHOLE_NAMES` | `["בלפור"]` — names whose first letter is part of the name. Hebrew opens words with letters that are also words, so "אימון בבלפור" comes back naming "לפור"; listing the name keeps it whole wherever it lands. Use this rather than `VENUES` when the name is not always a place — the same word can be a coach — since this list only protects the spelling, and the message still decides whether it is the title or the location |
 | `TEAMS` | `{"קבוצה א":"איתי","קבוצה ב":"דנה"}` — which age group or squad belongs to whom. See below |
+| `TITLES` | `{"סדנת ערכים":"מפגש","הרצאה":"מפגש"}` — when a message contains the phrase, its events get this title, after the child's name. Applied in code, so it always holds. A message listing different activities is the exception: there only events whose own title has the phrase are renamed |
 | `TEMPLATES` | free text; `{VENUES}` is replaced by the list above |
 
 Colour names come from `CalendarApp.EventColor`: `PALE_BLUE` (Lavender),
@@ -89,16 +90,12 @@ rows carry a start time and no end, so each event comes back needing an end time
 before it can be written.
 
 Not every roster is a training roster. A club runs workshops, talks and parents'
-evenings on the same template, and these come back titled "אימון" unless you say
-otherwise. Name them in `TEMPLATES` and the roster takes the title from there:
+evenings on the same template. Name those programmes in `TITLES`, and a roster
+that mentions one, even only in its header, titles its events accordingly:
 
+```json
+{"סדנת ערכים": "מפגש", "הרצאה": "מפגש"}
 ```
-- סדנת ערכים / הרצאה: "[שם] - מפגש"
-  זו אינה אימון ולעולם לא תיקרא "אימון".
-```
-
-A template beats the default, so whichever programme name appears in the
-schedule's header decides what the events are called.
 
 A name used here counts as a family member even if `PEOPLE` does not list it —
 `PEOPLE`, `PERSON_COLOR` and `TEAMS` are three partial views of one family, and

@@ -36,6 +36,7 @@ const HE_DAYS = ['יום ראשון','יום שני','יום שלישי','יום
  *   VENUES        ["מגרש הדשא","אולם הספורט"]
  *   WHOLE_NAMES   ["בלפור"] — names whose first letter is part of the name
  *   TEAMS         {"קבוצה א":"איתי","קבוצה ב":"דנה"} — age group -> whose it is
+ *   TITLES        {"סדנת ערכים":"מפגש"} — phrase in a message -> event title
  *   TEMPLATES     free text; {VENUES} is replaced by the list above
  */
 function cfgJson(name, fallback) {
@@ -144,7 +145,7 @@ function doPost(e) {
 
 /* Bump on every deploy. `ping` reports it, so the app can prove which build is
  * actually live instead of guessing from behaviour. */
-const BACKEND_VERSION = 64;
+const BACKEND_VERSION = 65;
 
 /* A term's timetable is a long list, so the ceiling is high. It is still a
  * ceiling: past this the message is more likely to have been misread than to
@@ -521,6 +522,56 @@ function applyTeams(list) {
   return { kept: kept, dropped: dropped };
 }
 
+/* Titles that are fixed by a phrase, applied in code so that they always hold.
+ * A TEMPLATES line is advice the model weighs; an entry here is not. */
+function titleMap() { return cfgJson('TITLES', {}); }
+
+/** The longest TITLES phrase found in `text`, as { at, length, title }, or null. */
+function findPhrase(text) {
+  const hay = groupKey(text);
+  const map = titleMap();
+  let best = null;
+  Object.keys(map).forEach(function (phrase) {
+    const key = groupKey(phrase);
+    const at = key ? hay.indexOf(key) : -1;
+    if (at === -1 || (best && best.length >= key.length)) return;
+    best = { at: at, length: key.length, title: String(map[phrase]).trim() };
+  });
+  return best && best.title ? best : null;
+}
+
+/** Gives an event its fixed title, keeping whoever it belongs to. */
+function retitle(ev, title) {
+  ev.title = personTag(ev.title) + title;
+  ev.needsTitle = false;
+}
+
+/* The phrase is often only in the header, so new events take their title from
+ * the whole message. The exception is a message listing different activities:
+ * there each event answers for its own title, which toEvent has already
+ * settled, and a doctor's appointment beside a workshop keeps its name. */
+function applyTitles(list, said, isRoster) {
+  const hit = findPhrase(said);
+  if (!hit || !list.length) return;
+  const first = withoutTag(list[0].title);
+  const alike = list.every(function (ev) { return withoutTag(ev.title) === first; });
+  if (isRoster || alike) list.forEach(function (ev) { retitle(ev, hit.title); });
+}
+
+/* Search terms get the same substitution: the calendar holds the fixed title,
+ * so looking for the phrase the message used would find nothing. */
+function searchTerms(text) {
+  const hit = findPhrase(text);
+  // already substituted, when the title itself contains the phrase
+  if (!hit || groupKey(text).indexOf(groupKey(hit.title)) !== -1) {
+    return String(text || '').trim();
+  }
+  // same length as groupKey's output, so the position carries over
+  const raw = String(text).replace(/[\u200e\u200f\u2066-\u2069\u202a-\u202e]/g, '')
+    .trim().replace(/[\s\u00a0]+/g, ' ');
+  return (raw.slice(0, hit.at) + hit.title + raw.slice(hit.at + hit.length)).trim();
+}
+
 /* Group names are compared folded: a phone paste carries invisible bidi marks,
  * a club writes one space or three, and a final letter may or may not be the
  * final form. None of that makes it a different group. */
@@ -778,7 +829,10 @@ function parseText(text, file, history) {
 
   /* A club roster is split by the TEAMS table here, in code, before anything
      else looks at the list. */
+  const isRoster = parsed.some(function (e) { return e.group; });
   const roster = applyTeams(parsed);
+  if (creating) applyTitles(roster.kept, said, isRoster);
+  out.findText = searchTerms(out.findText);
   if (!roster.kept.length && roster.dropped) {
     return { ok: false, error: 'אף אחת מהקבוצות בלוז אינה ברשימת הקבוצות שלך. ' +
                                'בדקו את TEAMS, ושהשמות כתובים כמו בהודעה.' };
@@ -1391,7 +1445,7 @@ function toEvent(raw, who) {
   const ev = {
     title:      String(raw.title || '').trim(),
     date:       raw.bareYear ? rollYear(raw.date || '') : (raw.date || ''),
-    findText:   String(raw.findText || '').trim(),
+    findText:   searchTerms(raw.findText),
     findDate:   isDate(raw.findDate) ? raw.findDate : '',
     allDay:     !!raw.allDay,
     /* Inclusive here, and everywhere the app can see. Google's exclusive end is
@@ -1421,6 +1475,8 @@ function toEvent(raw, who) {
   if (who && who.said) afternoonHours(ev, who.said);
   if (who && who.owner) ev.title = ownerFirst(ev.title, who.owner, who.said);
   ev.title = personFirst(ev.title);
+  const fixed = findPhrase(ev.title);
+  if (fixed) retitle(ev, fixed.title);
 
   /* A whole week is a day-long event whose ends nobody stated: the message
      names one day in it, and both ends follow from that. */
@@ -2336,6 +2392,10 @@ function testSetup() {
   Logger.log('TEAMS: ' + (teamNames().length
     ? teamNames().map(function (g) { return g + '=' + groups[g]; }).join(', ')
     : '(none — club rosters will not be split by child)'));
+  const titles = titleMap();
+  Logger.log('TITLES: ' + (Object.keys(titles).length
+    ? Object.keys(titles).map(function (p) { return p + ' -> ' + titles[p]; }).join(', ')
+    : '(none)'));
   Logger.log('TEMPLATES: ' + (templates() ? 'set' : '(none)'));
 
   /* What the model and the app are actually given. PEOPLE on its own has been
